@@ -7,6 +7,28 @@ import re
 import health
 
 
+def main():
+    """ Usage 1: Using default validators """
+    rolodex = RolodexValidator("/tmp/rolodex")
+    report = rolodex.scan()
+    # Usage 2: Passing custom validator instances
+    # rolodex = RolodexValidator("/tmp/rolodex", VCard3Validator(strict_crlf=True), VCard4Validator())
+    valid_count = sum(1 for item in report if item["valid"])
+    for item in report:
+        if item["valid"]:
+            print(
+                "OK:", item['file'], end="\n\n",
+            )
+        else:
+            print(
+                f"[FAIL] {item['file']} ({item['validator']}): {item['errors']}",
+                end="\n\n",
+            )
+    print(
+        f"Scanned: {len(report)} | Valid: {valid_count} | Invalid: {len(report) - valid_count}"
+    )
+
+
 class VCard3Validator(health.Healthy):
     """Base validator for vCard 3.0 (RFC 2426)."""
     EXPECTED_VERSION = "3.0"
@@ -135,3 +157,80 @@ class VCard4Validator(VCard3Validator):
                         f"Property '{prop}': 'TYPE=PREF' is invalid in v4.0"
                         " (use 'PREF=1')."
                     )
+
+import re
+from pathlib import Path
+from typing import Protocol
+
+
+class VCardValidatorProtocol(Protocol):
+    """Generic interface expected from any vCard validator."""
+
+    def validate(self, vcard_text: str) -> tuple[bool, list[str]]:
+        ...
+
+
+class RolodexValidator:
+    """Scans a directory of vCards and runs the proper validator per file."""
+
+    def __init__(
+        self,
+        path: str | Path,
+        v3_validator: VCardValidatorProtocol | None = None,
+        v4_validator: VCardValidatorProtocol | None = None,
+    ):
+        self.path = Path(path)
+        self.v3_validator = v3_validator or VCard3Validator()
+        self.v4_validator = v4_validator or VCard4Validator()
+
+    def _detect_version(self, vcard_text: str) -> float:
+        """Extracts numeric VERSION from vCard text. Defaults to 3.0 if missing."""
+        match = re.search(
+            r"^VERSION\s*:\s*([0-9]+(?:\.[0-9]+)?)",
+            vcard_text,
+            re.MULTILINE | re.IGNORECASE,
+        )
+        if match:
+            return float(match.group(1))
+        return 3.0
+
+    def select_validator(self, vcard_text: str) -> VCardValidatorProtocol:
+        """Returns v3 validator if version <= 3.0, otherwise v4 validator."""
+        if self._detect_version(vcard_text) <= 3.0:
+            return self.v3_validator
+        return self.v4_validator
+
+    def validate_file(self, filepath: str | Path) -> dict:
+        """Validates a single .vcf file and returns a structured result."""
+        file_path = Path(filepath)
+        try:
+            content = file_path.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            return {
+                "file": file_path.name,
+                "validator": None,
+                "valid": False,
+                "errors": [f"Could not read file: {exc}"],
+            }
+
+        validator = self.select_validator(content)
+        is_valid, errors = validator.validate(content)
+
+        return {
+            "file": file_path.name,
+            "validator": validator.__class__.__name__,
+            "valid": is_valid,
+            "errors": errors,
+        }
+
+    def scan(self, pattern: str = "*.vcf") -> list[dict]:
+        """Scans all matching vCard files in the configured path."""
+        results = []
+        for vcf_file in sorted(self.path.glob(pattern)):
+            if vcf_file.is_file():
+                results.append(self.validate_file(vcf_file))
+        return results
+
+
+if __name__ == "__main__":
+    main()
