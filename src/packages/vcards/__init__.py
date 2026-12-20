@@ -4,10 +4,13 @@
 """
 
 from .health import get_basename, get_base_suffix
+from .validators import VCard3Validator, VCard4Validator
 from .vcard import VCardParser
 
 __all__ = [
     'VCardParser',
     'get_basename',
     'get_base_suffix',
+    'VCard3Validator',
+    'VCard4Validator',
 ]

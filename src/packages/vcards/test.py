@@ -28,8 +28,24 @@ def do_script(args):
             for path in param
         ]
     else:
-        lst = [VCardParser(sample1(), name="V")]
+        a_card = VCardParser(sample1(), name="V")
+        lst = [a_card]
+        assert a_card.raw_vcard == sample1(), a_card.name
+        assert run_validator(a_card) == True, "Wrong sample1()"
     dump_vcard_list(lst)
+    return lst
+
+
+def run_validator(a_card):
+    """ Validates a vCard. """
+    v3c = vcards.VCard3Validator()
+    is_valid_v3, errors_v3 = v3c.validate(a_card.raw_vcard)
+    print("Valid vCard version, v3:", is_valid_v3, errors_v3)
+    v4c = vcards.VCard4Validator()
+    is_valid_v4, errors_v4 = v4c.validate(a_card.raw_vcard)
+    print("Valid vCard version, v4:", is_valid_v4, errors_v4)
+    assert len(v4c.warns) == 1 and v4c.warns[0].startswith("Invalid version:"), v4c.name
+    return True
 
 
 def dump_vcard_list(lst, write_file=True):
