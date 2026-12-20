@@ -34,28 +34,26 @@ def do_script(args):
 
 def dump_vcard_list(lst, write_file=True):
     """ Dump one or more cards. """
-    res = []
     card, rest = lst[0], lst[1:]
-    if rest:
-        print("Warning, ignored:", rest)
 
-    # 1. Access the datetime object for REV
-    print('REV Datetime:', card.rev_datetime)
-
-    # Output: 2026-12-19 19:29:16
-    # 2. Inspect the exact sequence of fields
-    for item in card.sequence:
-        print(f"{item['field']} -> {repr(item['value'])}")
-
-    # 3. Generate the HTML output
-    #	If card.name is "V", raw output
+    # If single card, card.name is "V", raw output
     if card.name == "V":
-        print("HTML >>>")
+        # 1. Access the datetime object for REV
+        print('REV Datetime:', card.rev_datetime)
+
+        # 2. Inspect the exact sequence of fields
+        for item in card.sequence:
+            print(f"{item['field']} -> {repr(item['value'])}")
+        # 3. Generate the HTML output
+        print("\n" + "HTML >>>")
         print(card.to_html() + "<<<")
-    else:
+        return [(None, card.to_html() + "\n")]
+
+    res = []
+    for card in lst:
         outname = Path(card.original_path).parent / f"{card.name}.html"
         print("::: Output to:", str(outname))
-        astr = card.to_html()
+        astr = card.to_html().rstrip() + "\n"
         if write_file:
             outname.write_text(astr, encoding='utf-8')
         res.append((str(outname), astr))
